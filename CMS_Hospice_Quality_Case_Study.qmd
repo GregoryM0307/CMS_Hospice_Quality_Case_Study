@@ -1,6 +1,7 @@
 ---
 title: "Hospice Patient Experience and Quality of Care"
 subtitle: "An End-to-End Healthcare Data Analytics Case Study"
+# REVIEW: Replace this generic placeholder with your actual name.
 author: "Healthcare Data Analytics Portfolio"
 date: today
 format:
@@ -9,6 +10,7 @@ format:
     toc-depth: 3
     code-fold: true
     number-sections: true
+    # REVIEW: `number-sections: true` conflicts with the manual `# 1.`–`# 12.` headings below, causing shifted double numbering (e.g., `2 1. Ask: Business Task`). Remove either this setting or the manual numbers (and add `{.unnumbered}` to Executive Summary).
     theme: cosmo
 execute:
   warning: false
@@ -18,6 +20,8 @@ execute:
 # Executive Summary
 
 This project explores publicly reported hospice quality-of-care measures from the Centers for Medicare & Medicaid Services (CMS). It demonstrates a reproducible workflow for understanding the business problem, preparing data, assessing quality, analyzing performance, visualizing findings, and proposing next steps.
+
+<!-- REVIEW: Critical domain/data mismatch — `tidyr::cms_patient_experience` is NOT CMS Hospice data; it is Physician Compare / CAHPS for MIPS patient experience data for medical group practices (`org_pac_id`, `CAHPS_GRP_*`). Either switch to real CMS Hospice data (`252m-zfp9`) or reframe the case study around Physician Compare / CAHPS for MIPS. Also summarize your actual rendered findings here once Section 8 is complete. -->
 
 **Important:** this report uses the 500-row `cms_patient_experience` sample included in the R package `tidyr`. It is a lightly cleaned sample derived from CMS Hospice - Provider Data, not the complete current CMS file. Results from this sample should not be presented as current national hospice rankings. The sample's five fields are provider identifier, provider name, measure code, measure title, and performance rate.
 
@@ -57,6 +61,8 @@ Explore hospice provider quality measure rates, compare results only within comp
 
 # 2. Prepare: Data Source and Understanding
 
+<!-- REVIEW: This link points to CMS Hospice – Provider Data (`252m-zfp9`, keyed by CCN), which does not match `tidyr::cms_patient_experience` (keyed by PECOS `org_pac_id`). Align the source link, field descriptions, and loaded dataset. -->
+
 **Official source:** [CMS Hospice - Provider Data](https://data.cms.gov/provider-data/dataset/252m-zfp9)
 
 The CMS dataset lists hospice providers and reported quality-of-care measures. The original provider dataset contains fields such as CMS Certification Number (CCN), provider name, location, measure code, measure name, score, footnote, and measure date range.
@@ -81,6 +87,7 @@ Run package installation once in the RStudio Console if needed:
 
 ```{r}
 #| eval: false
+# REVIEW: `tidyr` is already included in `tidyverse`, so listing it separately here is redundant.
 install.packages(c("tidyverse", "tidyr", "janitor", "scales", "knitr", "DT"))
 ```
 
@@ -88,6 +95,7 @@ Load packages:
 
 ```{r}
 library(tidyverse)
+# REVIEW: Redundant — `library(tidyverse)` already attaches `tidyr`.
 library(tidyr)
 library(janitor)
 library(scales)
@@ -98,6 +106,7 @@ library(DT)
 # 4. Process: Import and Inspect
 
 ```{r}
+# REVIEW: Inspect `unique(cms_raw$measure_cd)` and `head(cms_raw$org_nm)` here — you'll see this dataset contains medical group practices and `CAHPS_GRP_*` measures (Physician Compare / CAHPS for MIPS), not Hospice providers.
 data("cms_patient_experience", package = "tidyr")
 
 cms_raw <- cms_patient_experience
@@ -113,10 +122,12 @@ head(cms_raw, 10)
 cms_clean <- cms_raw |>
   janitor::clean_names() |>
   mutate(
+    # REVIEW: Apply `str_squish()` to `org_pac_id` too for consistency, and convert empty strings `""` to `NA` via `na_if(..., "")` here so `missing_summary` and `cms_analysis` agree on what counts as missing.
     org_pac_id = as.character(org_pac_id),
     org_nm = str_squish(as.character(org_nm)),
     measure_cd = str_squish(as.character(measure_cd)),
     measure_title = str_squish(as.character(measure_title)),
+    # REVIEW: `suppressWarnings(as.numeric(prf_rate))` silently turns non-numeric strings (e.g., "Not Available", "*") into `NA` before `missing_summary` runs. Check for parse failures on `cms_raw` first so you can distinguish originally missing values from non-numeric tokens.
     prf_rate = suppressWarnings(as.numeric(prf_rate))
   )
 
@@ -128,6 +139,7 @@ glimpse(cms_clean)
 ### Missing values
 
 ```{r}
+# REVIEW: This only counts `is.na(x)`. If whitespace-only strings were squished to `""` above, they show up as 0 missing here even though `cms_analysis` drops them below.
 missing_summary <- tibble(
   variable = names(cms_clean),
   missing_count = vapply(cms_clean, \(x) sum(is.na(x)), integer(1)),
@@ -175,6 +187,7 @@ Repeated combinations should be investigated rather than automatically removed. 
 This first-pass rule removes records missing essential identifiers or rates and rates outside 0–100. Exact duplicates are removed, but repeated provider-measure combinations are flagged separately for review.
 
 ```{r}
+# REVIEW: `measure_title` is not checked for `NA`/`""` even though it is used in grouping and chart labels. Also, `distinct()` only drops exact duplicates across all 5 columns — re-check `(org_pac_id, measure_cd)` uniqueness on `cms_analysis` so non-exact duplicates don't double-count in `measure_summary` or get silently averaged in Chart 4.
 cms_analysis <- cms_clean |>
   filter(
     !is.na(org_pac_id), org_pac_id != "",
@@ -185,6 +198,7 @@ cms_analysis <- cms_clean |>
   ) |>
   distinct()
 
+# REVIEW: Consider a step-by-step data attrition table (rows removed per rule) so readers can see *why* rows were dropped, not just the total delta.
 cleaning_summary <- tibble(
   stage = c("Original sample", "Analysis-ready sample"),
   rows = c(nrow(cms_raw), nrow(cms_analysis))
@@ -221,6 +235,7 @@ knitr::kable(overall_summary, digits = 2,
 ## Performance by measure
 
 ```{r}
+# REVIEW: Percentage rates near 80–100% are often skewed; consider adding `iqr_rate = IQR(prf_rate)` (or Q25/Q75) here to pair directly with the boxplots in Chart 2.
 measure_summary <- cms_analysis |>
   group_by(measure_cd, measure_title) |>
   summarise(
@@ -246,6 +261,7 @@ Measure comparisons are more interpretable than combining all measure rates into
 The following average is a simple mean of each provider's available sample measure rates. It does **not** adjust for denominators, reporting period, patient mix, or measure importance, and should not be described as an official CMS composite rating.
 
 ```{r}
+# REVIEW: Below you note "Only compare providers with similar measure coverage", yet this table ranks all providers together regardless of `measures_available`. Check `count(provider_summary, measures_available)` and consider filtering to comparable coverage or using within-measure z-scores/percentiles. Also check `org_pac_id` <-> `org_nm` 1-to-1 integrity.
 provider_summary <- cms_analysis |>
   group_by(org_pac_id, org_nm) |>
   summarise(
@@ -258,6 +274,7 @@ provider_summary <- cms_analysis |>
   ) |>
   arrange(desc(average_available_rate))
 
+# REVIEW: Research Question #3 asks for both the highest AND lowest providers, but only `head(..., 15)` is displayed here (lowest providers are never shown).
 knitr::kable(head(provider_summary, 15), digits = 2,
              caption = "First 15 providers by simple average of available sample rates")
 ```
@@ -271,6 +288,7 @@ Only compare providers with similar measure coverage. A provider with fewer repo
 ```{r}
 measure_plot_data <- measure_summary |>
   filter(!is.na(mean_rate)) |>
+  # REVIEW: `str_trunc()` risks collapsing two labels with the same prefix into one axis category (causing silent bar stacking in `geom_col()`). Prefer `str_wrap()` and pair with `measure_cd` or factor by the unique key.
   mutate(measure_label = str_trunc(measure_title, 65)) |>
   arrange(mean_rate)
 
@@ -278,6 +296,7 @@ ggplot(measure_plot_data,
        aes(x = reorder(measure_label, mean_rate), y = mean_rate)) +
   geom_col() +
   coord_flip() +
+  # REVIEW: Prefer `coord_flip(ylim = c(0, 100))` over `scale_y_continuous(limits = c(0, 100))` so ggplot zooms the axis without censoring data before stat calculations.
   scale_y_continuous(limits = c(0, 100), labels = label_number(suffix = "%")) +
   labs(
     title = "Average reported rate by quality measure",
@@ -292,6 +311,7 @@ ggplot(measure_plot_data,
 ## Chart 2: Distribution of reported rates by measure
 
 ```{r}
+# REVIEW: This `left_join()` is unnecessary (`cms_analysis` already has `measure_title`, and `measure_title_summary` is unused) and risks a silent many-to-many row fan-out if a `measure_cd` ever maps to >1 title. When you do join in dplyr, specify `relationship = "many-to-one"`. Also prefer `str_wrap()` over `str_trunc()`.
 distribution_data <- cms_analysis |>
   left_join(
     measure_summary |> select(measure_cd, measure_title),
@@ -303,6 +323,7 @@ distribution_data <- cms_analysis |>
 ggplot(distribution_data,
        aes(x = reorder(measure_label, prf_rate, FUN = median),
            y = prf_rate)) +
+  # REVIEW: Overlaying `geom_jitter(alpha = 0.35, width = 0.15)` or annotating sample size `n` on each label makes the distribution and sample size much clearer.
   geom_boxplot(na.rm = TRUE) +
   coord_flip() +
   scale_y_continuous(limits = c(0, 100), labels = label_number(suffix = "%")) +
@@ -318,6 +339,7 @@ ggplot(distribution_data,
 ## Chart 3: Distribution of all available rates
 
 ```{r}
+# REVIEW: Pooling all measures into one histogram mixes distinct measure types. Consider `facet_wrap(~ measure_cd)` to show each measure's distribution separately.
 ggplot(cms_analysis, aes(x = prf_rate)) +
   geom_histogram(binwidth = 5, boundary = 0, na.rm = TRUE) +
   scale_x_continuous(breaks = seq(0, 100, 10),
@@ -334,6 +356,7 @@ ggplot(cms_analysis, aes(x = prf_rate)) +
 ## Chart 4: Provider comparison for the most frequently represented measure
 
 ```{r}
+# REVIEW: If multiple measures tie for the highest row count, `slice_head(n = 1)` picks one arbitrarily without noting the tie.
 most_common_measure <- cms_analysis |>
   count(measure_cd, measure_title, sort = TRUE) |>
   slice_head(n = 1)
@@ -341,9 +364,12 @@ most_common_measure <- cms_analysis |>
 top_measure_providers <- cms_analysis |>
   semi_join(most_common_measure, by = c("measure_cd", "measure_title")) |>
   group_by(org_pac_id, org_nm) |>
+  # REVIEW: If non-exact duplicates survived `distinct()`, `mean(prf_rate)` silently averages them here.
   summarise(rate = mean(prf_rate), .groups = "drop") |>
+  # REVIEW: `with_ties = FALSE` arbitrarily drops tied providers by row order. Consider `with_ties = TRUE` or explicitly documenting tie handling — and consider showing lowest providers too to answer RQ #3.
   slice_max(rate, n = 10, with_ties = FALSE) |>
   arrange(rate) |>
+  # REVIEW: `str_trunc(org_nm, 45)` can collapse two providers with similar prefixes (or identical names and different `org_pac_id`s) into one stacked bar. Factor by `org_pac_id` and use `str_wrap()` for display labels.
   mutate(provider_label = str_trunc(org_nm, 45))
 
 ggplot(top_measure_providers,
@@ -364,6 +390,7 @@ This is a descriptive illustration, not a national provider ranking. The result 
 # 7. Optional Interactive Data Table
 
 ```{r}
+# REVIEW: `measure_summary` only has ~6 rows in this sample, so a paginated/filterable `DT::datatable()` is much more useful on `provider_summary`. Also, `DT::datatable()` doesn't auto-round numeric columns like `kable(..., digits = 2)` — add `DT::formatRound()` or round before passing.
 DT::datatable(
   measure_summary,
   rownames = FALSE,
@@ -374,6 +401,8 @@ DT::datatable(
 ```
 
 # 8. Findings: Generate Evidence, Not Assumptions
+
+<!-- REVIEW: This entire section is still an unfilled template checklist. Replace it with your actual rendered findings — you can use Quarto inline R expressions (e.g., `` `r nrow(cms_raw)` ``) so numbers stay synced with the code automatically. -->
 
 The code above calculates the results from the installed `tidyr` sample when the report is rendered. Use the output tables and charts to write the final findings.
 
@@ -438,4 +467,5 @@ Recommended portfolio outputs:
 - **Analysis tool:** R and RStudio
 - **Report format:** Quarto HTML
 
+<!-- REVIEW: Remove these author-facing setup instructions (and add a `README.md`, `.gitignore`, rendered HTML, and `sessionInfo()` / `renv.lock` to the repository). -->
 To render the report, save this file as `CMS_Hospice_Quality_Case_Study.qmd`, open it in RStudio, and select **Render**. If prompted to install Quarto, follow the RStudio installation instructions.

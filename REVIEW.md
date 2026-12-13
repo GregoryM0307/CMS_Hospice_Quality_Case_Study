@@ -2,7 +2,7 @@
 
 **Reviewed file:** `CMS_Hospice_Quality_Case_Study.qmd`  
 **Scope:** Completeness, domain accuracy, analytical methodology, R/Quarto code quality, and portfolio readiness.  
-*(Note: This review documents findings and learning opportunities only—no changes were made to `CMS_Hospice_Quality_Case_Study.qmd` so you can work through the fixes yourself.)*
+*(Note: This review documents findings and learning opportunities only—no fixes were implemented. Inline `# REVIEW:` / `<!-- REVIEW: ... -->` comments have been added alongside the relevant lines in `CMS_Hospice_Quality_Case_Study.qmd` so you can work through the fixes yourself.)*
 
 ---
 
